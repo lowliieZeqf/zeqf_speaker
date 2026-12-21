@@ -1,0 +1,20 @@
+<!doctype html>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+let player, last
+const apply = () => {
+    if (!player?.seekTo || !last) return
+    player.setVolume(last.volume)
+    if (player.getDuration() > 0 && last.pos >= player.getDuration()) return
+    if (Math.abs(player.getCurrentTime() - last.pos) > 2) player.seekTo(last.pos, true)
+    last.paused ? player.pauseVideo() : player.playVideo()
+    parent.postMessage({ time: player.getCurrentTime(), duration: player.getDuration() }, '*')
+}
+onmessage = e => { if (e.source === parent) { last = e.data; apply() } }
+function onYouTubeIframeAPIReady() {
+    player = new YT.Player('p', { videoId: new URLSearchParams(location.search).get('v'),
+        playerVars: { autoplay: 1, controls: 0 }, events: { onReady: apply, onError: e => parent.postMessage({ error: e.data }, '*') } })
+}
+</script>

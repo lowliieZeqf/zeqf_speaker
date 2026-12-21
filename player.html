@@ -1,20 +1,34 @@
 <!doctype html>
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
-let player, last
-const apply = () => {
-    if (!player?.seekTo || !last) return
+// ตัวเล่นตัวเดียวถาวร: ไม่สร้างใหม่ตอนเข้า-ออกระยะ แค่สั่งเปลี่ยนวิดีโอ/เสียง/ตำแหน่ง
+let player, ready, last, cur
+const send = m => parent.postMessage(m, '*')
+send({ hello: 2 })
+function apply() {
+    if (!ready || !last) return
+    if (last.stop) { if (cur) player.pauseVideo(); return }
+    if (last.k !== cur) {
+        cur = last.k
+        player.loadVideoById({ videoId: last.v, startSeconds: Math.max(0, last.pos) })
+    }
     player.setVolume(last.volume)
-    if (player.getDuration() > 0 && last.pos >= player.getDuration()) return
+    if (last.volume > 0) player.unMute()
+    const d = player.getDuration()
+    if (d > 0 && last.pos >= d) return
     if (Math.abs(player.getCurrentTime() - last.pos) > 2) player.seekTo(last.pos, true)
     last.paused ? player.pauseVideo() : player.playVideo()
-    parent.postMessage({ time: player.getCurrentTime(), duration: player.getDuration() }, '*')
+    send({ k: cur, time: player.getCurrentTime(), duration: d, state: player.getPlayerState() })
 }
 onmessage = e => { if (e.source === parent) { last = e.data; apply() } }
-function onYouTubeIframeAPIReady() {
-    player = new YT.Player('p', { videoId: new URLSearchParams(location.search).get('v'),
-        playerVars: { autoplay: 1, controls: 0 }, events: { onReady: apply, onError: e => parent.postMessage({ error: e.data }, '*') } })
+function onYouTubeIframeAPIReady() { // ต้องประกาศก่อนโหลด API
+    player = new YT.Player('p', { width: 200, height: 200, playerVars: { controls: 0, autoplay: 1 }, events: {
+        onReady: () => { ready = true; apply() },
+        onStateChange: e => { if ((e.data === -1 || e.data === 5) && last && !last.stop && !last.paused) player.playVideo() },
+        onError: e => send({ k: cur, error: e.data })
+    } })
 }
+setTimeout(() => { if (!ready) send({ error: 'api' }) }, 8000)
 </script>
+<script src="https://www.youtube.com/iframe_api"></script>
